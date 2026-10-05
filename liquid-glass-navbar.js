@@ -6,7 +6,7 @@
  * navbar-card config can be moved over as it is. Plain JavaScript, no build step, no external libraries.
  */
 (() => {
-  const VERSION = "0.3.0";
+  const VERSION = "0.3.1";
   const TAG = "liquid-glass-navbar";
   if (customElements.get(TAG)) return;
 
@@ -127,6 +127,7 @@
 .menu button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:var(--lgn-ink);font:inherit;font-size:14.5px;padding:10px 12px;border-radius:18px;cursor:pointer;position:relative;z-index:1;text-align:left}
 .menu button:active,.menu button.cur{background:var(--lgn-press)}
 .menu ha-icon{--mdc-icon-size:21px;flex:none}
+.menu img.av{width:24px;height:24px;margin:-1px -1.5px;flex:none;box-shadow:none}
 .menu .rb{margin-left:auto;min-width:8px;height:8px;border-radius:4px}
 .menu .rb.n{min-width:18px;height:18px;border-radius:9px;font-size:10.5px;font-weight:700;line-height:18px;text-align:center;padding:0 5px}
 `;
@@ -428,7 +429,12 @@
       let k = this._routes.findIndex((x) => x.r.selected !== undefined && this._tpl(x.r.selected, false));
       if (k >= 0) return k;
       // a popup opened by hash (Bubble Card, e.g. #alex) is selected while it is open
-      if (location.hash) { k = this._routes.findIndex((x) => x.r.selected === undefined && x.r.url === location.hash); if (k >= 0) return k; }
+      if (location.hash) {
+        k = this._routes.findIndex((x) => x.r.selected === undefined && x.r.url === location.hash);
+        // …also when the popup was opened from a tab's menu (e.g. a profile in "More")
+        if (k < 0) k = this._routes.findIndex((x) => x.popup?.some((p) => p.url === location.hash));
+        if (k >= 0) return k;
+      }
       let best = -1, bl = -1;
       this._routes.forEach((x, j) => {
         const u = x.r.url;
@@ -651,7 +657,9 @@
         const b = this._badge(p.badge);
         const rb = !b ? "" : b.count !== null ? `<span class="rb n" style="background:${esc(b.color)};color:${esc(b.text || "#fff")}">${esc(b.count)}</span>` : `<span class="rb" style="background:${esc(b.color)}"></span>`;
         const cur = p.url && location.pathname === p.url ? " cur" : "";
-        return `<button type="button" role="menuitem" class="${cur}" data-j="${j}"><ha-icon icon="${esc(this._tpl(p.icon, "mdi:circle-outline"))}"></ha-icon>${esc(this._tpl(p.label, ""))}${rb}</button>`;
+        const pic = this._image(p);
+        const ic = pic ? `<img class="av" src="${esc(pic)}" alt="">` : `<ha-icon icon="${esc(this._tpl(p.icon, "mdi:circle-outline"))}"></ha-icon>`;
+        return `<button type="button" role="menuitem" class="${cur}" data-j="${j}">${ic}${esc(this._tpl(p.label, ""))}${rb}</button>`;
       }).join("");
       menu.onclick = (e) => {
         const btn = e.target.closest("button"); if (!btn) return;
@@ -1027,7 +1035,7 @@
         { type: "grid", name: "", schema: [{ name: "label", selector: { text: {} } }, { name: "icon", selector: { icon: {} } }] },
         { name: "tap", selector: { select: { mode: "dropdown", options: tapOpts } } },
         ...(tap === "page" ? [{ name: "url", selector: { navigation: {} } }] : []),
-        ...(sub ? [] : [{ name: "person", selector: { entity: { domain: "person" } } }]),
+        { name: "person", selector: { entity: { domain: "person" } } },
         { type: "grid", name: "", schema: [
           { name: "visible_to", selector: { select: { multiple: true, mode: "dropdown", options: users } } },
           { name: "show_on", selector: { select: { mode: "dropdown", options: [{ value: "all", label: T.showAll }, { value: "mobile", label: T.showMobile }, { value: "desktop", label: T.showDesktop }] } } },
@@ -1062,7 +1070,7 @@
           const o = { ...cur, label: d.label, icon: d.icon || "mdi:circle-outline" };
           delete o.tap_action;
           if (d.tap === "page") o.url = d.url || ""; else { delete o.url; o.tap_action = { action: TAP_BACK[d.tap] }; }
-          if (!sub) { if (d.person) { o.person = d.person; delete o.image; } else delete o.person; }
+          if (d.person) { o.person = d.person; delete o.image; } else delete o.person;
           if (d.visible_to?.length) o.visible_to = d.visible_to; else delete o.visible_to;
           if (d.show_on && d.show_on !== "all") o.show_on = d.show_on; else delete o.show_on;
           if (!tplBadge) {

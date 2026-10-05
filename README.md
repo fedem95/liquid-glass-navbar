@@ -137,7 +137,7 @@ editor of a linked bar points you to the view that holds the configuration, and 
 | `tap_action` | `open-popup` (the tab's menu), `toggle-menu` (HA sidebar), `open-edit-mode`, `navigate`, `url`, `more-info`, `perform-action`. |
 | `hold_action` | Same actions, on long press (for example `open-popup`). |
 | `popup` | The items of the tab's menu, with the same keys. |
-| `person` | A `person.` entity whose picture replaces the icon. |
+| `person` | A `person.` entity whose picture replaces the icon (tabs and menu items). |
 | `visible_to` | User names that see the item (empty: everyone). |
 | `show_on` | `mobile` or `desktop` (default: both). |
 | `badge.entities` | Entities counted by the badge. |
@@ -146,7 +146,7 @@ editor of a linked bar points you to the view that holds the configuration, and 
 | `badge.color` | Badge colour, e.g. `var(--red-color)`; the number is dark or white depending on it. |
 
 A tab is selected when the current page is its `url` or a page below it, when its popup hash is open, or when the page
-was opened from its menu.
+or popup was opened from its menu (a profile in a "More" menu keeps "More" selected while the profile is open).
 
 ## Coming from navbar-card
 
