@@ -6,7 +6,7 @@
  * navbar-card config can be moved over as it is. Plain JavaScript, no build step, no external libraries.
  */
 (() => {
-  const VERSION = "0.3.1";
+  const VERSION = "0.3.2";
   const TAG = "liquid-glass-navbar";
   if (customElements.get(TAG)) return;
 
@@ -227,6 +227,7 @@
       if (this.$ && !this._ro) { this._ro = new ResizeObserver(() => this._layout()); this._ro.observe(this.$.bar); }
       if (this._raw && this._hass && this._resolve()) {
         this._update(true); this._built = true;
+        this._measure();
         const k = this._matchRoute();
         this._cur = k; this._tabs?.forEach((t, j) => t.toggleAttribute("aria-current", j === k));
         // a lens handed over mid-run keeps going to the tab of this page; otherwise the bar simply appears in place
@@ -390,14 +391,21 @@
     }
 
     // -------------------------------------------------------------------- layout (measured once, never inside the animation)
-    _layout() {
-      if (!this.$) return;
+    // HA builds a view's bar (setConfig, hass) before attaching it, when every tab measures 0: the sizes are read again
+    // once the bar is on the page
+    _measure() {
       const { bar, tabsBox } = this.$, V = this._vertical, D = this._D;
       if (V) bar.style.height = `${this._tabs.length * 62 + 10}px`; else bar.style.height = "";
       D.bw = bar.clientWidth; D.bh = bar.clientHeight; D.tw = tabsBox.offsetWidth; D.th = tabsBox.offsetHeight;
       D.g = this._tabs.map((t) => V ? { x: t.offsetTop + 5, w: t.offsetHeight } : { x: t.offsetLeft + 5, w: t.offsetWidth });
       // the resting pill is at least as wide as the label plus some air (horizontal bar only)
       D.ex = this._tabs.map((t) => { const lb = t.querySelector(".lbl"); return V || !lb ? 0 : Math.max(0, lb.offsetWidth + 24 - t.offsetWidth); });
+    }
+
+    _layout() {
+      if (!this.$) return;
+      this._measure();
+      const V = this._vertical, D = this._D;
       // centre the bar on the dashboard area (not under the HA sidebar), and keep the content clear of a left bar
       const view = huiRoot()?.shadowRoot?.querySelector("#view");
       const vr = view?.getBoundingClientRect();
@@ -464,7 +472,10 @@
     _travel(n) { return (0.12 + 0.04 * n) * (this._config.speed ?? 1); }
 
     _target(k, jump) {
-      const S = this._S, g = this._D.g[k]; if (!g) return;
+      const S = this._S, g = this._D.g[k];
+      // not measured yet (bar still off the page): leave the target alone, so a lens handed over mid-run keeps heading
+      // for the tab the previous view gave it instead of running back to the start of the bar
+      if (!g || !(g.w > 0)) { if (this._shared && this.isConnected && this._inFlight()) this._kick(); return; }
       const d = g.x - S.x; S.tx = g.x; S.tw = g.w; S.tp = this._D.ex[k]; this._arrived = 0;
       if (jump) { S.x = g.x; S.w = g.w; S.p = S.tp; S.vx = S.vw = S.vp = 0; }
       else {
@@ -512,7 +523,7 @@
     }
 
     _render() {
-      if (!this.$) return;
+      if (!this.$ || !(this._D.bw > 0)) return;
       const { bar, pill, lens, rim, clip, tabsBox, tint, rings } = this.$, S = this._S, D = this._D, V = this._vertical;
       const f2 = (v) => v.toFixed(2), f3 = (v) => v.toFixed(3);
       const none = this._idx() < 0;
