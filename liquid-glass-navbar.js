@@ -6,7 +6,7 @@
  * navbar-card config can be moved over as it is. Plain JavaScript, no build step, no external libraries.
  */
 (() => {
-  const VERSION = "0.3.3";
+  const VERSION = "0.3.4";
   const TAG = "liquid-glass-navbar";
   if (customElements.get(TAG)) return;
 
@@ -144,7 +144,7 @@
       this._st = newState();
       this._D = { bw: 0, bh: 0, tw: 0, th: 0, g: [], ex: [] };
       this._cur = -1; this._action = -1; this._last = 0; this._running = false;
-      this._down = -1; this._dragging = false; this._hover = -1; this._sig = "";
+      this._down = -1; this._dragging = false; this._hover = -1; this._sig = ""; this._openedAt = 0;
       this._onLoc = () => this._syncActive(true);
       this._onResize = () => this._layout();
     }
@@ -386,7 +386,9 @@
       sr.querySelectorAll(".tint button, .ringc button").forEach((b) => { b.tabIndex = -1; b.setAttribute("aria-hidden", "true"); });
       this._tabs = [...this.$.tabsBox.children];
       this._bindPointer();
-      this.$.scrim.addEventListener("click", () => this._closeMenu());
+      // iOS sends the tap that opened the menu again as a click where the finger was: by then the scrim covers the bar
+      // and would close the menu straight away (now and then, depending on timing)
+      this.$.scrim.addEventListener("click", () => { if (performance.now() - this._openedAt > 400) this._closeMenu(); });
       this._ro?.disconnect();
       this._ro = new ResizeObserver(() => this._layout());
       this._ro.observe(this.$.bar);
@@ -715,7 +717,7 @@
         if (cx > window.innerWidth / 2) { menu.style.right = `${window.innerWidth - bar.right}px`; menu.style.transformOrigin = ox(236 - (bar.right - cx)); }
         else { menu.style.left = `${bar.left}px`; menu.style.transformOrigin = ox(cx - bar.left); }
       }
-      menu.classList.add("on"); scrim.classList.add("on");
+      menu.classList.add("on"); scrim.classList.add("on"); this._openedAt = performance.now();
       this._action = k; this._S.tL = 1; this._target(k);
     }
 
