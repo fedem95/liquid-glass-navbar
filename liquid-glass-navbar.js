@@ -6,7 +6,7 @@
  * navbar-card config can be moved over as it is. Plain JavaScript, no build step, no external libraries.
  */
 (() => {
-  const VERSION = "0.3.2";
+  const VERSION = "0.3.3";
   const TAG = "liquid-glass-navbar";
   if (customElements.get(TAG)) return;
 
@@ -37,6 +37,9 @@
     dir: 1, arrived: 0, owner: null,
   });
   const SH = newState();
+  // Views HA has already built. The first visit to a view blocks the page for ~100 ms while HA builds it: that would
+  // freeze the lens mid-run, so the first time the page is changed only once the lens has arrived.
+  const SEEN = new Set();
   const settleShared = () => {
     const S = SH.S;
     S.x = S.tx; S.w = S.tw; S.p = S.tp; S.L = S.tL = 0; S.J = S.tJ = 0;
@@ -223,7 +226,7 @@
       // in the card editor preview the bar is drawn in place, not pinned to the screen
       this._dialog = [...ancestors(this)].some((n) => n.localName === "hui-card-preview" || n.localName === "hui-dialog-edit-card");
       this.classList.toggle("preview", !!(this._dialog || this._editing));
-      if (!this._dialog) { this._st = SH; SH.owner = this; }
+      if (!this._dialog) { this._st = SH; SH.owner = this; SEEN.add(location.pathname); }
       if (this.$ && !this._ro) { this._ro = new ResizeObserver(() => this._layout()); this._ro.observe(this.$.bar); }
       if (this._raw && this._hass && this._resolve()) {
         this._update(true); this._built = true;
@@ -244,6 +247,7 @@
       this._ro?.disconnect(); this._ro = null;
       this._padView(0);
       this._down = -1; this._dragging = false; this._action = -1; this._running = false;
+      clearTimeout(this._navTimer); this._navTo = null;   // the dashboard was left before the lens arrived
       if (this.$) { this.$.menu.classList.remove("on"); this.$.scrim.classList.remove("on"); }
       // the next view's bar normally takes the lens over within a frame or two; if nobody does (dashboard left), the lens
       // is settled, so it never comes back frozen mid-animation
@@ -457,7 +461,8 @@
     _idx() { return this._action >= 0 ? this._action : this._cur; }
 
     _syncActive(animate) {
-      if (!this.$ || this._dragging || this._down >= 0) return;
+      // while a page change waits for the lens, the address still shows the old page
+      if (!this.$ || this._dragging || this._down >= 0 || this._navTo) return;
       const k = this._matchRoute();
       if (k === this._cur) return;
       this._cur = k;
@@ -514,6 +519,9 @@
       if (this._down < 0 && !this._dragging && S.tL === 1 && (Math.abs(S.x - S.tx) < 3 || (S.tx - S.x) * this._dir < 0)) {
         if (!this._arrived) this._arrived = now; else if ((now - this._arrived) / 1000 > 0.12 * m) S.tL = 0;
       }
+      // a first visit's page change goes out once the lens is (almost) there: HA's build pause then falls in the
+      // moment the lens rests on the tab anyway
+      if (this._navTo && (this._arrived || Math.abs(S.x - S.tx) < 0.15 * this._navDist)) this._flushNav();
       this._render();
       const settled = this._down < 0 && !this._dragging && Math.abs(S.x - S.tx) < 0.2 && Math.abs(S.vx) < 2 && Math.abs(S.w - S.tw) < 0.2 && Math.abs(S.vw) < 2
         && Math.abs(S.L - S.tL) < 0.003 && Math.abs(S.vL) < 0.03 && Math.abs(S.J) < 0.004 && Math.abs(S.vJ) < 0.05 && Math.abs(S.p - S.tp) < 0.2 && Math.abs(S.vp) < 2;
@@ -615,6 +623,7 @@
     // a tab was chosen (tap, or released after a drag)
     _activate(k, dragged) {
       const x = this._routes[k], S = this._S;
+      clearTimeout(this._navTimer); this._navTo = null;   // a new choice replaces a page change still waiting
       this._haptic("light");
       const act = x.r.tap_action;
       if (act && act.action === "open-popup") { this._openMenu(k); return; }
@@ -630,8 +639,21 @@
       if (!url) { S.tL = 1; const c = this._idx(); if (c >= 0) this._target(c); return; }
       // move the lens now, navigation follows
       this._cur = k; this._tabs.forEach((t, j) => t.toggleAttribute("aria-current", j === k));
+      const from = S.x;
       S.tL = 1; this._target(k);
+      if (this._shared && !/^https?:\/\//.test(url) && !SEEN.has(new URL(url, location.href).pathname)) {
+        // first visit: wait for the lens (with a time limit in case frames stall)
+        this._navTo = url; this._navDist = Math.max(1, Math.abs(S.tx - from));
+        this._navTimer = setTimeout(() => this._flushNav(), 450 * (this._config.speed ?? 1));
+        return;
+      }
       this._navigate(url);
+    }
+
+    _flushNav() {
+      clearTimeout(this._navTimer);
+      const url = this._navTo; this._navTo = null;
+      if (url) this._navigate(url);
     }
 
     _navigate(url) {
