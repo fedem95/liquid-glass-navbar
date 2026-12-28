@@ -6,7 +6,7 @@
  * navbar-card config can be moved over as it is. Plain JavaScript, no build step, no external libraries.
  */
 (() => {
-  const VERSION = "0.3.4";
+  const VERSION = "0.4.0";
   const TAG = "liquid-glass-navbar";
   if (customElements.get(TAG)) return;
 
@@ -40,6 +40,15 @@
   // Views HA has already built. The first visit to a view blocks the page for ~100 ms while HA builds it: that would
   // freeze the lens mid-run, so the first time the page is changed only once the lens has arrived.
   const SEEN = new Set();
+  // whether the mini player was hidden in the last bar on screen (shared between views, like the lens)
+  const NP = { off: true };
+  const NP_ICON = {
+    play: "M7 4.8C7 3.8 8 3.2 8.900 3.700L20.300 10.600C21.200 11.100 21.200 12.900 20.300 13.400L8.900 20.300C8 20.800 7 20.200 7 19.200Z",
+    pause: "M7 4H9.600A1 1 0 0 1 10.600 5V19A1 1 0 0 1 9.600 20H7A1 1 0 0 1 6 19V5A1 1 0 0 1 7 4ZM14.400 4H17A1 1 0 0 1 18 5V19A1 1 0 0 1 17 20H14.400A1 1 0 0 1 13.400 19V5A1 1 0 0 1 14.400 4Z",
+    next: "M1.500 6.600C1.500 5.700 2.400 5.200 3.200 5.700L11.500 11V6.600C11.500 5.700 12.400 5.200 13.200 5.700L22 11.200C22.600 11.600 22.600 12.400 22 12.800L13.200 18.300C12.400 18.800 11.500 18.300 11.500 17.400V13L3.200 18.300C2.400 18.800 1.500 18.300 1.500 17.400Z",
+    note: "M12 3V13.550A4 4 0 1 0 14 17V7H18V3Z",
+  };
+  const npIcon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${NP_ICON[n]}"/></svg>`;
   const settleShared = () => {
     const S = SH.S;
     S.x = S.tx; S.w = S.tw; S.p = S.tp; S.L = S.tL = 0; S.J = S.tJ = 0;
@@ -121,6 +130,33 @@
   background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(255,255,255,.15) 35%,rgba(255,255,255,0) 55%,rgba(255,255,255,.6));
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 .rim::after{content:"";position:absolute;left:18%;right:18%;top:1.5px;height:14%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,0));opacity:.6}
+/* now playing: the mini player of Apple Music, floating above the bar (47 pt tall, 8 pt apart, same width) */
+.np{position:absolute;bottom:calc(100% + 8px);left:0;right:0;margin:0 auto;width:calc(100% - 42px);max-width:var(--lgn-max,420px);height:48px;border-radius:24px;
+  display:flex;align-items:center;color:var(--lgn-ink);pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:manipulation;
+  transition:transform .42s cubic-bezier(.3,1.2,.4,1),opacity .24s,visibility 0s}
+.np.off{transform:translateY(22px) scale(.94);opacity:0;pointer-events:none;visibility:hidden;transition:transform .26s ease-in,opacity .2s,visibility 0s .26s}
+.v .np{position:fixed;bottom:18px;left:var(--lgn-np-x,50%);right:auto;margin:0;width:380px;transform:translateX(-50%)}
+.v .np.off{transform:translate(-50%,22px) scale(.94)}
+.np.still{transition:none}
+.np button{border:0;background:none;font:inherit;color:inherit;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent;position:relative;z-index:1}
+.np .np-open{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:9px;padding-left:15px;text-align:left}
+.np-art{flex:none;width:31px;height:31px;border-radius:7px;overflow:hidden;position:relative;display:grid;place-items:center;background:var(--lgn-rest);box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.np-art svg{width:18px;height:18px;opacity:.6}
+.np-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.np-txt{min-width:0;flex:1;line-height:1.22}
+.np-txt b,.np-txt span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-txt b{font-size:14px;font-weight:600}
+.np-txt span{font-size:12.5px;opacity:.78}
+.np svg{fill:currentColor;display:block}
+.np .np-b{flex:none;width:44px;height:48px;display:grid;place-items:center;transition:transform .15s,opacity .2s}
+.np .np-b[hidden]{display:none}
+.np .np-b:last-child{margin-right:9px}
+.np .np-b svg{width:26px;height:26px}
+.np .np-b:active{transform:scale(.84)}
+.np .np-b.wait{opacity:.4}
+.np button:focus-visible{outline:2px solid var(--lgn-sel);outline-offset:-3px;border-radius:14px}
+:host(.preview) .np{display:none}
+@media (prefers-reduced-motion:reduce){.np,.np.off{transition:opacity .2s}}
 /* popup menu (Altro) */
 .scrim{position:fixed;inset:0;background:var(--lgn-scrim);opacity:0;pointer-events:none;transition:opacity .3s;z-index:5}
 .scrim.on{opacity:1;pointer-events:auto}
@@ -245,7 +281,9 @@
       window.removeEventListener("hashchange", this._onLoc);
       window.removeEventListener("resize", this._onResize);
       this._ro?.disconnect(); this._ro = null;
-      this._padView(0);
+      this._padView(0); clearTimeout(this._npTimer);
+      // the next view's bar may already be in place and need that room
+      if (this._shared && SH.owner !== this) this._padB = null; else this._padBottom(0);
       this._down = -1; this._dragging = false; this._action = -1; this._running = false;
       clearTimeout(this._navTimer); this._navTo = null;   // the dashboard was left before the lens arrived
       if (this.$) { this.$.menu.classList.remove("on"); this.$.scrim.classList.remove("on"); }
@@ -315,13 +353,14 @@
         popup: Array.isArray(r.popup) ? r.popup.filter((p) => this._visible(p)) : null,
       }));
       // the bar is rebuilt only when its structure changes; badges (lights on, doors open…) are updated in place
-      const sig = JSON.stringify([this._vertical, labels, this.classList.contains("dark"), c.transparency, c.selected_color, c.max_width,
+      const sig = JSON.stringify([this._vertical, labels, this.classList.contains("dark"), c.transparency, c.selected_color, c.max_width, !!c.now_playing,
         this._routes.map((x) => [x.i, x.label, x.icon, x.image])]);
       let rebuilt = false;
       if (sig !== this._sig) { this._sig = sig; this._bsig = ""; this._build(labels); rebuilt = true; }
       const bsig = JSON.stringify(this._routes.map((x) => x.badge));
       if (bsig !== this._bsig) { this._bsig = bsig; this._setBadges(); }
       this._syncActive(!first && !rebuilt);
+      this._nowPlaying();
     }
 
     _tabHTML(x) {
@@ -379,10 +418,14 @@
           <div class="tabs">${tabs}</div>
           <div class="tintclip" aria-hidden="true"><div class="ringc c1">${tabs}</div><div class="ringc c2">${tabs}</div><div class="tint">${tabs}</div></div>
           <div class="lens"></div><div class="rim"></div>
-        </nav></div>`;
+        </nav>${c.now_playing ? `<div class="np glass off" role="group" aria-label="${strings(this._hass).npBar}">
+          <button type="button" class="np-open" data-np="open"><span class="np-art">${npIcon("note")}</span><span class="np-txt"><b></b><span></span></span></button>
+          <button type="button" class="np-b" data-np="play"></button>
+          <button type="button" class="np-b" data-np="next" aria-label="${strings(this._hass).npNext}">${npIcon("next")}</button></div>` : ""}</div>`;
       const q = (s) => sr.querySelector(s);
       this.$ = { bar: q(".bar"), pill: q(".pill"), tabsBox: q(".tabs"), tint: q(".tint"), clip: q(".tintclip"), lens: q(".lens"), rim: q(".rim"),
-        rings: [...sr.querySelectorAll(".ringc")], scrim: q(".scrim"), menu: q(".menu") };
+        rings: [...sr.querySelectorAll(".ringc")], scrim: q(".scrim"), menu: q(".menu"), np: q(".np") };
+      if (this.$.np) { this.$.np.__v = {}; this.$.np.addEventListener("click", (e) => this._npTap(e)); }
       sr.querySelectorAll(".tint button, .ringc button").forEach((b) => { b.tabIndex = -1; b.setAttribute("aria-hidden", "true"); });
       this._tabs = [...this.$.tabsBox.children];
       this._bindPointer();
@@ -422,6 +465,7 @@
         if (V) { wrap.style.left = `${vr.left + 12}px`; wrap.style.right = ""; }
         else { wrap.style.left = `${vr.left}px`; wrap.style.right = `${Math.max(0, window.innerWidth - vr.right)}px`; }
       }
+      if (V && vr) this.style.setProperty("--lgn-np-x", `${Math.round((vr.left + D.bw + 24 + vr.right) / 2)}px`);
       this._padView(V && !preview ? D.bw + 24 : 0);
       this._badgeContrast();
       const k = this._idx();
@@ -683,6 +727,105 @@
       }
     }
 
+    // -------------------------------------------------------------------- now playing
+    // Each speaker can be playing in two ways, and the buttons must reach whoever is sending the music:
+    //  - 'entity': its Music Assistant player;
+    //  - 'direct': the speaker's own media player, for music sent to it straight from a phone (AirPlay).
+    // While Music Assistant plays, the speaker says "AirPlay" too, with a title that arrives late and a "playing" that
+    // lingers for a few seconds after a pause: Music Assistant always comes first, and right after it stops the speaker
+    // is not believed yet.
+    _nowOf(p, keep) {
+      const st = this._hass.states, dead = ["unavailable", "unknown", "off", "standby"];
+      const m = st[p.entity], d = st[p.direct], ma = m?.attributes || {}, da = d?.attributes || {};
+      const mOk = !!m && !dead.includes(m.state), dOk = !!d && !dead.includes(d.state);
+      // a grouped speaker follows its leader, which shows the music for the whole group
+      const lead = Array.isArray(ma.group_members) && ma.group_members.length > 1 ? ma.group_members[0] : null;
+      if (lead && lead !== p.entity && this._config.now_playing.players.some((x) => (x.entity || x) === lead)) return null;
+      const sent = dOk && (da.source === undefined || (p.direct_sources || ["AirPlay"]).includes(da.source));
+      const dState = sent && da.media_title ? String(da.playback ?? d.state) : null;
+      const age = m ? Date.now() - new Date(m.last_changed).getTime() : Infinity;
+      const as = (s, a, playing) => ({ id: s.entity_id, st: s, playing, title: a.media_title, artist: a.media_artist, art: a.entity_picture_local || a.entity_picture, name: p.name || a.friendly_name });
+      if (mOk && ["playing", "buffering"].includes(m.state)) return as(m, ma, true);
+      const same = String(ma.media_title || "").toLowerCase() === String(da.media_title || "").toLowerCase();
+      const echo = mOk && !!ma.media_title && age < (same ? 60000 : 15000);
+      if (dState === "playing" && !echo) return as(d, da, true);
+      // paused: it stays until something else takes the speaker (TV, console). Music Assistant turns a pause into idle
+      // after half a minute, but can still resume it
+      const free = !p.direct || sent;
+      if (mOk && ma.media_title && free && (m.state === "paused" || (m.state === "idle" && age < keep))) return as(m, ma, false);
+      if (dState === "paused") return as(d, da, false);
+      return null;
+    }
+
+    _nowPlaying() {
+      const c = this._config?.now_playing, el = this.$?.np;
+      clearTimeout(this._npTimer);
+      if (!el || !c) { this._padBottom(0); return; }
+      const keep = (c.keep_minutes ?? 5) * 60000, s = strings(this._hass);
+      const on = (c.players || []).map((p) => this._nowOf(typeof p === "string" ? { entity: p } : p, keep)).filter(Boolean);
+      const when = (x) => new Date(x.st.last_changed).getTime();
+      const cur = on.sort((a, b) => b.playing - a.playing || when(b) - when(a))[0] || null, off = !cur;
+      this._npCur = cur;
+      if (cur) {
+        if (this.isConnected) this._npTimer = setTimeout(() => this._nowPlaying(), 5000);   // some rules above depend on time only
+        // a tapped button answers at once; the real state takes over when it arrives (or after 6 s)
+        const w = this._npWant;
+        if (w && (w.id !== cur.id || w.playing === cur.playing || Date.now() - w.t > 6000)) this._npWant = null;
+        const playing = this._npWant ? this._npWant.playing : cur.playing;
+        const title = cur.title || s.npNoTitle;
+        const sub = [cur.artist, on.length > 1 ? cur.name : ""].filter(Boolean).join(" · ") || cur.name || "";
+        const art = !cur.art ? "" : cur.art.startsWith("/") && this._hass.hassUrl ? this._hass.hassUrl(cur.art) : cur.art;
+        const q = (x) => el.querySelector(x), set = (k, v, f) => { if (el.__v[k] !== v) { el.__v[k] = v; f(v); } };
+        set("title", title, (v) => { q("b").textContent = v; });
+        set("sub", sub, (v) => { q(".np-txt span").textContent = v; });
+        set("art", art, (v) => {
+          q(".np-art img")?.remove();
+          if (!v) return;
+          const i = new Image(); i.alt = ""; i.draggable = false; i.onerror = () => i.remove(); i.src = v; q(".np-art").append(i);
+        });
+        set("play", playing, (v) => { const b = q('[data-np="play"]'); b.innerHTML = npIcon(v ? "pause" : "play"); b.setAttribute("aria-label", v ? s.npPause : s.npPlay); });
+        set("next", !!((cur.st.attributes.supported_features || 0) & 32), (v) => { q('[data-np="next"]').hidden = !v; });
+        set("open", `${s.npOpen}: ${title}, ${sub}`, (v) => q(".np-open").setAttribute("aria-label", v));
+      }
+      // it slides only when the music starts or stops: the bar of the next view shows it already in place
+      if (off !== el.classList.contains("off")) {
+        const still = NP.off === off;
+        el.classList.toggle("still", still); el.classList.toggle("off", off);
+        if (still) { void el.offsetWidth; requestAnimationFrame(() => el.classList.remove("still")); }
+      }
+      if (this.isConnected) NP.off = off;
+      this._padBottom(off || !this.isConnected || this._vertical || this.classList.contains("preview") ? 0 : 56);
+    }
+
+    _npTap(e) {
+      const b = e.target.closest("button"), cur = this._npCur;
+      if (!b || !cur) return;
+      this._haptic("light");
+      const call = (service) => Promise.resolve(this._hass.callService("media_player", service, {}, { entity_id: cur.id }));
+      if (b.dataset.np === "play") {
+        const playing = this._npWant ? this._npWant.playing : cur.playing;
+        this._npWant = { id: cur.id, playing: !playing, t: Date.now() };
+        this._nowPlaying();
+        call(playing ? "media_pause" : "media_play").catch(() => { this._npWant = null; this._nowPlaying(); });
+      } else if (b.dataset.np === "next") {
+        b.classList.add("wait");
+        call("media_next_track").catch(() => {}).finally(() => setTimeout(() => b.classList.remove("wait"), 500));
+      } else {
+        const act = this._config.now_playing.tap_action;
+        if (act) this._run(act, -1);
+        else this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: cur.id }, bubbles: true, composed: true }));
+      }
+    }
+
+    // room at the end of the page, so its last card can be scrolled clear of the mini player
+    _padBottom(px) {
+      if (!px && !this._padB) return;
+      const view = this._padB || huiRoot()?.shadowRoot?.querySelector("#view");
+      if (!view) return;
+      view.style.paddingBottom = px ? `${px}px` : "";
+      this._padB = px ? view : null;
+    }
+
     // -------------------------------------------------------------------- popup menu
     _openMenu(k) {
       const { menu, scrim } = this.$, x = this._routes[k];
@@ -760,7 +903,7 @@
   };
   const importConfig = (src) => {
     const out = { type: `custom:${TAG}`, routes: (src.routes || []).map(fromNavbarCard) };
-    for (const k of ["desktop", "mobile", "transparency", "speed", "selected_color", "max_width"]) if (src[k] !== undefined) out[k] = src[k];
+    for (const k of ["desktop", "mobile", "transparency", "speed", "selected_color", "max_width", "now_playing"]) if (src[k] !== undefined) out[k] = src[k];
     if (out.desktop) out.desktop = { position: out.desktop.position, min_width: out.desktop.min_width, show_labels: out.desktop.show_labels };
     if (out.mobile) out.mobile = { show_labels: out.mobile.show_labels };
     return JSON.parse(JSON.stringify(out));
@@ -793,6 +936,7 @@
       badgeTpl: "Il badge di questa voce usa un template JavaScript: modificalo dall'editor YAML.",
       itemTpl: "Questa voce usa template JavaScript (visibilità o immagine): restano attivi, modificali dall'editor YAML.",
       nav: "Navigazione",
+      npBar: "In riproduzione", npOpen: "Apri la musica", npPlay: "Riproduci", npPause: "Pausa", npNext: "Brano successivo", npNoTitle: "Musica in riproduzione",
     },
     en: {
       labels: {
@@ -818,6 +962,7 @@
       badgeTpl: "This item's badge uses a JavaScript template: edit it in the YAML editor.",
       itemTpl: "This item uses JavaScript templates (visibility or picture): they stay active, edit them in the YAML editor.",
       nav: "Navigation",
+      npBar: "Now playing", npOpen: "Open the music", npPlay: "Play", npPause: "Pause", npNext: "Next track", npNoTitle: "Music playing",
     },
   };
   const strings = (hass) => (String(hass?.locale?.language || hass?.language || "en").startsWith("it") ? STR.it : STR.en);

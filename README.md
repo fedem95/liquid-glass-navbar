@@ -128,6 +128,33 @@ editor of a linked bar points you to the view that holds the configuration, and 
 | `desktop.min_width` | `768` | Screen width (px) from which the computer layout is used. |
 | `desktop.show_labels` | `true` | Names under the icons on computers. |
 
+### Now playing
+
+With `now_playing` a mini player like the one of Apple Music slides in above the bar while music is playing at home:
+cover, title, artist, play / pause and next. Set in YAML, in the view that holds the configuration:
+
+```yaml
+now_playing:
+  tap_action: { action: navigate, navigation_path: /lovelace/music }
+  players:
+    - entity: media_player.living_room          # its Music Assistant player
+      direct: media_player.soundbar             # the speaker itself, for music sent from a phone
+      name: Soundbar
+    - entity: media_player.bedroom
+      name: Bedroom
+```
+
+| Key | Default | |
+|---|---|---|
+| `players` | | The speakers. `entity` is the Music Assistant player (or any media player), `name` is shown when more than one is playing. |
+| `players[].direct` | | The speaker's own media player. Used, for title and buttons, when a phone plays on it directly. |
+| `players[].direct_sources` | `[AirPlay]` | Values of its `source` attribute that mean "music from a phone". |
+| `keep_minutes` | `5` | How long a paused song stays after Music Assistant goes idle. |
+| `tap_action` | more info | What a tap on the song does. |
+
+The buttons always reach whoever is sending the music: Music Assistant if it is playing, the speaker otherwise. When
+several speakers play, the one started last is shown.
+
 ### Tabs and menu items
 
 | Key | |
