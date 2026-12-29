@@ -6,7 +6,7 @@
  * navbar-card config can be moved over as it is. Plain JavaScript, no build step, no external libraries.
  */
 (() => {
-  const VERSION = "0.4.0";
+  const VERSION = "0.4.1";
   const TAG = "liquid-glass-navbar";
   if (customElements.get(TAG)) return;
 
@@ -40,8 +40,9 @@
   // Views HA has already built. The first visit to a view blocks the page for ~100 ms while HA builds it: that would
   // freeze the lens mid-run, so the first time the page is changed only once the lens has arrived.
   const SEEN = new Set();
-  // whether the mini player was hidden in the last bar on screen (shared between views, like the lens)
-  const NP = { off: true };
+  // whether the mini player was hidden in the last bar on screen, and whether it was swiped away while paused (shared
+  // between views, like the lens)
+  const NP = { off: true, gone: false };
   const NP_ICON = {
     play: "M7 4.8C7 3.8 8 3.2 8.900 3.700L20.300 10.600C21.200 11.100 21.200 12.900 20.300 13.400L8.900 20.300C8 20.800 7 20.200 7 19.200Z",
     pause: "M7 4H9.600A1 1 0 0 1 10.600 5V19A1 1 0 0 1 9.600 20H7A1 1 0 0 1 6 19V5A1 1 0 0 1 7 4ZM14.400 4H17A1 1 0 0 1 18 5V19A1 1 0 0 1 17 20H14.400A1 1 0 0 1 13.400 19V5A1 1 0 0 1 14.400 4Z",
@@ -132,12 +133,12 @@
 .rim::after{content:"";position:absolute;left:18%;right:18%;top:1.5px;height:14%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,0));opacity:.6}
 /* now playing: the mini player of Apple Music, floating above the bar (47 pt tall, 8 pt apart, same width) */
 .np{position:absolute;bottom:calc(100% + 8px);left:0;right:0;margin:0 auto;width:calc(100% - 42px);max-width:var(--lgn-max,420px);height:48px;border-radius:24px;
-  display:flex;align-items:center;color:var(--lgn-ink);pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:manipulation;
-  transition:transform .42s cubic-bezier(.3,1.2,.4,1),opacity .24s,visibility 0s}
+  display:flex;align-items:center;color:var(--lgn-ink);pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:pan-y;
+  transition:transform .42s cubic-bezier(.3,1.2,.4,1),translate .3s cubic-bezier(.3,1.1,.4,1),opacity .24s,visibility 0s}
 .np.off{transform:translateY(22px) scale(.94);opacity:0;pointer-events:none;visibility:hidden;transition:transform .26s ease-in,opacity .2s,visibility 0s .26s}
 .v .np{position:fixed;bottom:18px;left:var(--lgn-np-x,50%);right:auto;margin:0;width:380px;transform:translateX(-50%)}
 .v .np.off{transform:translate(-50%,22px) scale(.94)}
-.np.still{transition:none}
+.np.still,.np.drag{transition:none}
 .np button{border:0;background:none;font:inherit;color:inherit;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent;position:relative;z-index:1}
 .np .np-open{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:9px;padding-left:15px;text-align:left}
 .np-art{flex:none;width:31px;height:31px;border-radius:7px;overflow:hidden;position:relative;display:grid;place-items:center;background:var(--lgn-rest);box-shadow:0 1px 4px rgba(0,0,0,.18)}
@@ -425,7 +426,7 @@
       const q = (s) => sr.querySelector(s);
       this.$ = { bar: q(".bar"), pill: q(".pill"), tabsBox: q(".tabs"), tint: q(".tint"), clip: q(".tintclip"), lens: q(".lens"), rim: q(".rim"),
         rings: [...sr.querySelectorAll(".ringc")], scrim: q(".scrim"), menu: q(".menu"), np: q(".np") };
-      if (this.$.np) { this.$.np.__v = {}; this.$.np.addEventListener("click", (e) => this._npTap(e)); }
+      if (this.$.np) { this.$.np.__v = {}; this.$.np.addEventListener("click", (e) => this._npTap(e)); this._npSwipe(this.$.np); }
       sr.querySelectorAll(".tint button, .ringc button").forEach((b) => { b.tabIndex = -1; b.setAttribute("aria-hidden", "true"); });
       this._tabs = [...this.$.tabsBox.children];
       this._bindPointer();
@@ -764,7 +765,10 @@
       const keep = (c.keep_minutes ?? 5) * 60000, s = strings(this._hass);
       const on = (c.players || []).map((p) => this._nowOf(typeof p === "string" ? { entity: p } : p, keep)).filter(Boolean);
       const when = (x) => new Date(x.st.last_changed).getTime();
-      const cur = on.sort((a, b) => b.playing - a.playing || when(b) - when(a))[0] || null, off = !cur;
+      const cur = on.sort((a, b) => b.playing - a.playing || when(b) - when(a))[0] || null;
+      // swiped away while paused: it comes back when something plays again
+      if (!cur || (cur.playing && !(this._npWant && this._npWant.id === cur.id && !this._npWant.playing && Date.now() - this._npWant.t < 6000))) NP.gone = false;
+      const off = !cur || NP.gone;
       this._npCur = cur;
       if (cur) {
         if (this.isConnected) this._npTimer = setTimeout(() => this._nowPlaying(), 5000);   // some rules above depend on time only
@@ -797,9 +801,51 @@
       this._padBottom(off || !this.isConnected || this._vertical || this.classList.contains("preview") ? 0 : 56);
     }
 
+    // paused, the mini player can be swiped away to either side; while playing it only gives a little and springs back
+    _npSwipe(el) {
+      let d = null;
+      const end = (e, cancelled) => {
+        if (!d || d.id !== e.pointerId) return;
+        const { on, dx, v, free } = d; d = null;
+        if (!on) return;
+        this._npDragged = performance.now();
+        el.classList.remove("drag");
+        if (cancelled || !free || (Math.abs(dx) < 90 && !(Math.abs(v) > 0.5 && Math.abs(dx) > 24 && v * dx > 0))) { el.style.translate = el.style.opacity = ""; return; }
+        this._haptic("light");
+        el.style.transition = "translate .22s ease-out,opacity .2s";
+        el.style.translate = `${Math.sign(dx) * (el.offsetWidth + 40)}px`; el.style.opacity = "0";
+        NP.gone = true;
+        setTimeout(() => {
+          NP.off = true;   // already out of sight: no second exit animation
+          this._nowPlaying();
+          el.style.translate = el.style.opacity = el.style.transition = "";
+        }, 230);
+      };
+      el.addEventListener("pointerdown", (e) => {
+        if (d || e.button || !this._npCur) return;
+        d = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, lx: e.clientX, dx: 0, v: 0, on: false, free: !(this._npWant ? this._npWant.playing : this._npCur.playing) };
+      });
+      el.addEventListener("pointermove", (e) => {
+        if (!d || d.id !== e.pointerId) return;
+        const dx = e.clientX - d.x;
+        if (!d.on) {
+          if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - d.y)) return;
+          d.on = true; el.classList.add("drag");
+          try { el.setPointerCapture(e.pointerId); } catch (err) { /* the finger is already up */ }
+        }
+        const dt = e.timeStamp - d.t;
+        if (dt > 0) { d.v = 0.6 * ((e.clientX - d.lx) / dt) + 0.4 * d.v; d.t = e.timeStamp; d.lx = e.clientX; }
+        d.dx = dx;
+        el.style.translate = `${d.free ? dx : Math.sign(dx) * Math.min(14, Math.abs(dx) * 0.12)}px`;
+        el.style.opacity = d.free ? String(Math.max(0.25, 1 - Math.abs(dx) / 320)) : "";
+      });
+      el.addEventListener("pointerup", (e) => end(e, false));
+      el.addEventListener("pointercancel", (e) => end(e, true));
+    }
+
     _npTap(e) {
       const b = e.target.closest("button"), cur = this._npCur;
-      if (!b || !cur) return;
+      if (!b || !cur || performance.now() - (this._npDragged || -1e9) < 300) return;
       this._haptic("light");
       const call = (service) => Promise.resolve(this._hass.callService("media_player", service, {}, { entity_id: cur.id }));
       if (b.dataset.np === "play") {

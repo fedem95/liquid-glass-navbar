@@ -153,7 +153,8 @@ now_playing:
 | `tap_action` | more info | What a tap on the song does. |
 
 The buttons always reach whoever is sending the music: Music Assistant if it is playing, the speaker otherwise. When
-several speakers play, the one started last is shown.
+several speakers play, the one started last is shown. While paused, it can be swiped away to either side; it comes back
+when music plays again.
 
 ### Tabs and menu items
 
