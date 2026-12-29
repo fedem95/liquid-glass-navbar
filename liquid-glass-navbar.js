@@ -6,7 +6,7 @@
  * navbar-card config can be moved over as it is. Plain JavaScript, no build step, no external libraries.
  */
 (() => {
-  const VERSION = "0.4.1";
+  const VERSION = "0.4.2";
   const TAG = "liquid-glass-navbar";
   if (customElements.get(TAG)) return;
 
@@ -133,7 +133,7 @@
 .rim::after{content:"";position:absolute;left:18%;right:18%;top:1.5px;height:14%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,0));opacity:.6}
 /* now playing: the mini player of Apple Music, floating above the bar (47 pt tall, 8 pt apart, same width) */
 .np{position:absolute;bottom:calc(100% + 8px);left:0;right:0;margin:0 auto;width:calc(100% - 42px);max-width:var(--lgn-max,420px);height:48px;border-radius:24px;
-  display:flex;align-items:center;color:var(--lgn-ink);pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:pan-y;
+  display:flex;align-items:center;color:var(--lgn-ink);pointer-events:auto;user-select:none;-webkit-user-select:none;touch-action:none;
   transition:transform .42s cubic-bezier(.3,1.2,.4,1),translate .3s cubic-bezier(.3,1.1,.4,1),opacity .24s,visibility 0s}
 .np.off{transform:translateY(22px) scale(.94);opacity:0;pointer-events:none;visibility:hidden;transition:transform .26s ease-in,opacity .2s,visibility 0s .26s}
 .v .np{position:fixed;bottom:18px;left:var(--lgn-np-x,50%);right:auto;margin:0;width:380px;transform:translateX(-50%)}
@@ -822,7 +822,7 @@
         }, 230);
       };
       el.addEventListener("pointerdown", (e) => {
-        if (d || e.button || !this._npCur) return;
+        if (e.button || e.isPrimary === false || !this._npCur) return;
         d = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, lx: e.clientX, dx: 0, v: 0, on: false, free: !(this._npWant ? this._npWant.playing : this._npCur.playing) };
       });
       el.addEventListener("pointermove", (e) => {
